@@ -66,6 +66,9 @@ This checkout publishes the modules listed in `.github/scripts/extensions.txt` t
 `xHayatsy/extensions` from the `mihon` branch. ToonLivre lives in `src/pt/mangalivre`;
 preserve its package name and source ID so installed extensions and libraries keep working.
 See [docs/maintenance.md](docs/maintenance.md) for emulator, release, and memory details.
+When ToonLivre breaks, check `upstream/main` for a fix to `src/pt/mangalivre` first and port only
+that module's change: upstream's `core` has diverged from this fork. Test with Mihon set to pt-BR,
+since the site rejects requests without a Portuguese `Accept-Language`.
 
 ## Scope
 

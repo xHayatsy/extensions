@@ -13,18 +13,14 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
-import keiyoushi.network.post
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
 import keiyoushi.utils.getPreferencesLazy
-import keiyoushi.utils.getTurnstileToken
 import keiyoushi.utils.parseAs
-import keiyoushi.utils.toJsonRequestBody
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.RequestBody
 import okhttp3.Response
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
@@ -33,7 +29,10 @@ import kotlin.time.Duration.Companion.seconds
 abstract class MangaLivre :
     KeiSource(),
     ConfigurableSource {
-    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = rateLimit(2, 1.seconds) { it.host == baseUrl.toHttpUrl().host }
+    private val readerInterceptor = ReaderInterceptor({ baseUrl }, { client }, { headers })
+
+    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = addInterceptor(readerInterceptor)
+        .rateLimit(2, 1.seconds) { it.host == baseUrl.toHttpUrl().host }
 
     private val apiUrl: String get() = "$baseUrl/api"
 
@@ -120,39 +119,7 @@ abstract class MangaLivre :
 
     // ============================== Pages =======================================
 
-    override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val chapterUrl = "$baseUrl${chapter.url}"
-        val ref = chapter.memo.parseAs<ChapterReferenceDto>()
-        val access = fetchReaderAccess(chapterUrl, ref.toJsonRequestBody())
-            ?: fetchReaderAccess(
-                chapterUrl,
-                ReaderAccessRequestDto(
-                    ref.mangaId,
-                    ref.chapterId,
-                    getTurnstileToken(chapterUrl, TURNSTILE_SITE_KEY, action = TURNSTILE_ACTION),
-                ).toJsonRequestBody(),
-            )
-            ?: throw IOException(READER_VERIFICATION_REQUIRED)
-
-        return access.chapter.pages.mapIndexed { index, imageUrl ->
-            Page(index, imageUrl = imageUrl)
-        }
-    }
-
-    private suspend fun fetchReaderAccess(chapterUrl: String, body: RequestBody): ReaderAccessResponseDto? {
-        client.post(
-            "$apiUrl/reader/chapter/access",
-            fetch = Fetch.XHR.from(chapterUrl),
-            body = body,
-            ensureSuccess = false,
-        ).use { response ->
-            if (response.isSuccessful) return response.parseAs()
-
-            val error = response.parseAs<ReaderAccessErrorDto>()
-            if (response.code == 403 && error.error == READER_VERIFICATION_REQUIRED) return null
-            throw IOException(error.error)
-        }
-    }
+    override suspend fun getPageList(chapter: SChapter): List<Page> = readerInterceptor.getPageList("$baseUrl${chapter.url}", chapter.memo.parseAs())
 
     // ============================== Filters =======================================
 
@@ -208,14 +175,10 @@ abstract class MangaLivre :
     }
 
     companion object {
-        private const val TURNSTILE_SITE_KEY = "0x4AAAAAAC_2UGhBWthpfExC"
-        private const val TURNSTILE_ACTION = "reader-chapter"
-
         private const val ALTERNATIVE_TITLE_PREF = "alternativeTitlePref"
         private const val MAX_PEEK = 1024L
         private const val NON_JSON_MESSAGE =
             "Resposta não-JSON (Cloudflare ou header desatualizado). Abra a fonte na WebView do app e tente de novo."
-        private const val READER_VERIFICATION_REQUIRED = "Reader verification required"
 
         private const val SORT_POPULAR = "popular"
         private const val SORT_RELEASE = "release"

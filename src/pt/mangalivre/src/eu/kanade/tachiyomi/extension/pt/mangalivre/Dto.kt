@@ -91,22 +91,37 @@ class ChapterReferenceDto(
 class ReaderAccessRequestDto(
     val mangaId: String,
     val chapterId: String,
-    val turnstileToken: String,
+    val turnstileToken: String? = null,
+    val startPage: Int? = null,
 )
 
 @Serializable
-class ReaderAccessResponseDto(
+class ReaderAccessDto(
     val chapter: ReaderChapterDto,
+    val firstHandle: ReaderHandleDto,
 )
 
 @Serializable
 class ReaderChapterDto(
-    val pages: List<String>,
+    val pageCount: Int,
+)
+
+@Serializable
+class ReaderHandleDto(
+    val token: String,
+    val pageNumber: Int,
+)
+
+@Serializable
+class ReaderPageDto(
+    val imageUrl: String,
+    val nextHandle: ReaderHandleDto? = null,
 )
 
 @Serializable
 class ReaderAccessErrorDto(
     val error: String,
+    val requiresTurnstile: Boolean = false,
 )
 
 @Serializable

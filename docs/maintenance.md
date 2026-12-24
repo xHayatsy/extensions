@@ -44,11 +44,61 @@ adb devices -l
 adb shell am start -n app.mihon/eu.kanade.tachiyomi.ui.main.MainActivity
 ```
 
+Usar o Mihon em português no emulador. A API do ToonLivre responde 302 para
+`https://www.mangalivre.net` quando o `Accept-Language` não é português; com o app em
+inglês, o site na WebView mostra "Mangá não encontrado" e, nos testes de
+24/12/2026, o Turnstile falhou com o código 600010, o que esconde o erro real da
+extensão.
+
+```bash
+adb shell cmd locale set-app-locales app.mihon --locales pt-BR
+```
+
+O Mihon guarda em cache a lista de páginas e pré-carrega capítulos vizinhos. Para
+comparar duas versões da extensão, abrir uma obra ainda não visitada.
+
 O APK de debug usa assinatura diferente do APK publicado. Se o Android recusar a
 substituição por incompatibilidade de assinatura, substituir somente a extensão
 no emulador de testes e aprová-la em Browse → Extensions → Trust. Preservar o
 aplicativo Mihon e seus dados. Ao concluir, instalar o APK assinado da publicação
 para que as próximas atualizações funcionem normalmente.
+
+## Correção do leitor do ToonLivre em dezembro de 2026
+
+Na 1.6.92, o catálogo e os detalhes abriam, mas os capítulos falhavam com
+`MissingFieldException: Field 'pages' is required ... at path: $.chapter`. É o mesmo
+sintoma da issue `keiyoushi/extensions-source#22210`.
+
+O site voltou aos handles encadeados, então a seção de novembro abaixo é histórica:
+
+1. `POST /api/reader/chapter/access` responde com `chapter.pageCount` e `firstHandle`
+   (`token`, `pageNumber`). Sem sessão liberada, responde 403 com
+   `requiresTurnstile: true`; a requisição é repetida com o token do Turnstile.
+2. `GET /api/{token}` responde com `imageUrl` e `nextHandle`. Só a resposta de uma
+   página dá acesso à seguinte. `startPage` permite começar no meio do capítulo.
+
+A versão 1.6.93 porta para este fork o `ReaderInterceptor.kt` do commit `5b8bd4082` do
+upstream (PR #22237), sem o restante do upstream, que já usa outro `core` e outros
+modelos. O interceptor percorre a cadeia uma vez, grava as imagens em
+`cache/toonlivre_pages` e mantém o capítulo aberto e mais quatro. As páginas usam o
+host fictício `toonlivre.invalid`, atendido pelo interceptor e nunca pela rede. Uma
+falha vale por 10 segundos para as demais páginas do capítulo, evitando repetir a
+verificação para cada uma. Se houver login feito na WebView, a sessão é renovada e
+aproveitada; esse caminho não foi testado aqui.
+
+Se o leitor quebrar de novo, comparar primeiro com o módulo no upstream:
+
+```bash
+git fetch --no-tags upstream main
+git log --oneline upstream/main -- src/pt/mangalivre
+```
+
+Validação local em 24/12/2026: `spotlessCheck`, `assembleDebug` e `lintRelease`
+concluídos. No emulador em pt-BR, o capítulo 151 de **Mestre Espadachim Criado Pelas
+Estrelas** falhou na 1.6.92 e abriu na 1.6.93 com 17 páginas. Em **O Retorno do Cão de
+Caça dos Baskerville**, abriram os capítulos 190, 188 e 187, e o download do 190 gerou
+um CBZ íntegro com 14 imagens e `ComicInfo.xml`. Kaktustoon e Nexus Mangás responderam
+normalmente nas APIs de catálogo e capítulo; não foram abertos no emulador.
 
 ## Correção do leitor do ToonLivre em novembro de 2026
 
